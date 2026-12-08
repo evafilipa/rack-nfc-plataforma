@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rack Inteligente de Amostras</title>
+<style>
+:root {
+  --bg: #f4f6f9;
+  --card: #ffffff;
+  --ink: #1d2733;
+  --ink-2: #5b6673;
+  --line: #e2e6ec;
+  --accent: #1f5fa8;
+  --verde: #2e9d5b;
+  --amarelo: #e3b10a;
+  --vermelho: #d64541;
+  --laranja: #ef7a1a;
+  --vazio: #d5dae1;
+  --manut: #7a52c7;
+  --radius: 10px;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+button, input, select { font: inherit; }
+
+header {
+  display: flex; align-items: center; gap: 18px; padding: 10px 22px;
+  background: #142235; color: #fff;
+}
+header .marca { font-weight: 700; font-size: 16px; letter-spacing: .2px; }
+header .marca small { display: block; font-weight: 400; font-size: 11px; color: #9fb2c8; }
+header .espaco { flex: 1; }
+header label { font-size: 12px; color: #9fb2c8; display: flex; align-items: center; gap: 6px; }
+header select { background: #22364f; color: #fff; border: 1px solid #34506f; border-radius: 6px; padding: 5px 8px; }
+.sino { position: relative; cursor: pointer; background: #22364f; border: 1px solid #34506f; color: #fff;
+        border-radius: 6px; padding: 5px 10px; }
+.sino b { background: var(--vermelho); border-radius: 9px; padding: 0 6px; margin-left: 6px; font-size: 12px; }
+
+nav { display: flex; gap: 4px; padding: 0 22px; background: #fff; border-bottom: 1px solid var(--line); }
+nav button { border: 0; background: none; padding: 12px 14px; cursor: pointer; color: var(--ink-2);
+             border-bottom: 3px solid transparent; font-weight: 600; }
+nav button.ativo { color: var(--accent); border-bottom-color: var(--accent); }
+nav button .cont { background: var(--vermelho); color: #fff; border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+
+main { padding: 18px 22px 40px; }
+.vista { display: none; }
+.vista.ativa { display: block; }
+
+.cartao { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.cartao h2 { font-size: 15px; margin: 0 0 12px; }
+.cartao h3 { font-size: 13px; margin: 14px 0 8px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .4px; }
+
+/* ---------- vista Rack ---------- */
+.grelha-rack { display: grid; grid-template-columns: minmax(560px, 1fr) 380px; gap: 16px; align-items: start; }
+.procura { display: flex; gap: 8px; margin-bottom: 12px; position: relative; }
+.procura input { flex: 1; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.resultados { position: absolute; top: 42px; left: 0; right: 0; z-index: 5; background: #fff;
+              border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+.resultados div { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--line); }
+.resultados div:hover { background: #f1f6fd; }
+
+.rack-wrap { display: flex; gap: 18px; align-items: stretch; }
+.rack { flex: 1; background: #eef1f5; border: 2px solid #b8c1cc; border-radius: 12px; padding: 14px 16px 8px; position: relative; }
+.rack.desligado { filter: grayscale(.85); opacity: .65; }
+.rack table { border-collapse: separate; border-spacing: 8px; margin: 0 auto; }
+.rack th { font-size: 12px; color: var(--ink-2); font-weight: 700; }
+.cel { width: 96px; height: 104px; background: #fff; border: 2px solid #c9d0d9; border-radius: 10px;
+       text-align: center; cursor: pointer; position: relative; padding: 6px 4px; transition: transform .1s; }
+.cel:hover { transform: translateY(-2px); }
+.cel.sel { outline: 3px solid var(--accent); outline-offset: 2px; }
+.cel.realce { animation: pulsar 1s ease-in-out 4; }
+@keyframes pulsar { 50% { box-shadow: 0 0 0 8px rgba(31,95,168,.35); } }
+.tubo { width: 38px; height: 38px; border-radius: 50%; margin: 2px auto 5px; border: 3px solid rgba(0,0,0,.12); }
+.cel .slot { position: absolute; top: 4px; left: 7px; font-size: 11px; font-weight: 700; color: var(--ink-2); }
+.cel .num { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.cel .tipo { font-size: 10.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cel .chave { position: absolute; top: 3px; right: 6px; font-size: 13px; }
+.cel.verde .tubo { background: var(--verde); }
+.cel.amarelo .tubo { background: var(--amarelo); }
+.cel.vermelho .tubo { background: var(--vermelho); }
+.cel.laranja .tubo { background: var(--laranja); }
+.cel.vazio .tubo { background: #fff; border: 3px dashed var(--vazio); }
+.cel.vermelho { border-color: var(--vermelho); background: #fdf1f0; }
+.cel.laranja { border-color: var(--laranja); background: #fff5ec; }
+.cel.amarelo { border-color: var(--amarelo); }
+.cel.manut { border-style: dashed; border-color: var(--manut); }
+.frente { text-align: center; font-size: 11px; letter-spacing: 3px; color: var(--ink-2); margin-top: 2px; }
+
+.torre { width: 92px; background: #6f7f92; border-radius: 10px; color: #fff; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; gap: 8px; padding: 10px; text-align: center; font-size: 11px; }
+.led { width: 22px; height: 22px; border-radius: 50%; background: #3a4552; border: 3px solid #4c5866; }
+.led.ok { background: #36e07a; box-shadow: 0 0 14px #36e07a; }
+.led.erro { background: #ff4b42; box-shadow: 0 0 14px #ff4b42; animation: piscar 1s steps(2) infinite; }
+@keyframes piscar { 50% { opacity: .35; } }
+
+.legenda { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 12px; color: var(--ink-2); }
+.legenda span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+
+.faixa-desligado { display: none; background: var(--vermelho); color: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; font-weight: 600; }
+.faixa-desligado.mostrar { display: block; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+.kpi { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.kpi b { display: block; font-size: 20px; }
+.kpi span { font-size: 11.5px; color: var(--ink-2); }
+
+.painel .vazio-msg { color: var(--ink-2); font-size: 13px; }
+.det dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; margin: 0; font-size: 13px; }
+.det dt { color: var(--ink-2); }
+.det dd { margin: 0; font-weight: 600; }
+.motivos { margin: 10px 0 0; padding: 0; list-style: none; }
+.motivos li { padding: 6px 9px; border-radius: 6px; background: #fdf1f0; color: #9b2622; margin-bottom: 5px; font-size: 12.5px; }
+.motivos li.aviso { background: #fff8e1; color: #7a5b00; }
+.motivos li.manut { background: #f2edfb; color: #5a3a9c; }
+
+.sim { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px; }
+.sim h3 { margin-top: 0; }
+.sim .linha { display: flex; gap: 6px; margin-bottom: 8px; }
+.sim select { flex: 1; padding: 6px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 7px 11px; cursor: pointer; font-weight: 600; }
+.btn:hover { background: #f3f6fa; }
+.btn.prim { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.prim:hover { background: #184d89; }
+.btn.perigo { color: var(--vermelho); }
+.btn.lar { color: #b55300; }
+.btn.roxo { color: var(--manut); }
+.btn.peq { padding: 4px 8px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.json { background: #0f1b2a; color: #9fe3b8; font-family: Consolas, monospace; font-size: 11.5px; border-radius: 8px;
+        padding: 10px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; max-height: 170px; overflow: auto; }
+.energia { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- tabelas ---------- */
+table.dados { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.dados th { text-align: left; font-size: 11.5px; color: var(--ink-2); text-transform: uppercase; letter-spacing: .3px;
+                 border-bottom: 2px solid var(--line); padding: 8px 6px; }
+table.dados td { border-bottom: 1px solid var(--line); padding: 7px 6px; vertical-align: middle; }
+table.dados tr.desc td { color: #9aa4af; }
+.etq { display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: 11.5px; font-weight: 700; }
+.etq.verde { background: #e3f5ea; color: #1d6e3e; }
+.etq.amarelo { background: #fff4cc; color: #7a5b00; }
+.etq.vermelho { background: #fde2e1; color: #9b2622; }
+.etq.cinza { background: #edf0f3; color: #5b6673; }
+.etq.roxo { background: #efe8fb; color: #5a3a9c; }
+.etq.laranja { background: #ffe9d6; color: #a14c00; }
+
+.form { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; align-items: end; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.form input, .form select { padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); font-weight: 400; }
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.filtros { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.filtros input, .filtros select { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; }
+.interruptor { cursor: pointer; }
+
+.alerta-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line);
+               border-left: 5px solid var(--c); border-radius: 8px; margin-bottom: 8px; background: #fff; }
+.alerta-item .txt { flex: 1; }
+.alerta-item small { color: var(--ink-2); }
+.alerta-item.critico { --c: var(--vermelho); }
+.alerta-item.aviso { --c: var(--amarelo); }
+.alerta-item.manutencao { --c: var(--manut); }
+.alerta-item.rec { opacity: .7; }
+
+#toasts { position: fixed; left: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 380px; }
+.toast { background: #fff; border-left: 6px solid var(--c); box-shadow: 0 8px 28px rgba(0,0,0,.18); border-radius: 8px;
+         padding: 11px 14px; font-size: 13px; animation: entrar .25s ease-out; }
+.toast b { display: block; margin-bottom: 2px; }
+.toast.critico { --c: var(--vermelho); }
+.toast.aviso { --c: var(--amarelo); }
+.toast.manutencao { --c: var(--manut); }
+.toast.erro { --c: #333; }
+@keyframes entrar { from { transform: translateX(30px); opacity: 0; } }
+
+.nota { font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+
+
+.intro { background: #e8f0fb; border: 1px solid #c4d7f0; border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; position: relative; }
+.intro p { margin: 0 0 6px; max-width: 1000px; line-height: 1.5; }
+.intro .btn { position: absolute; top: 10px; right: 12px; }
+.consola { margin-top: 12px; }
+.consola summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--accent); }
+.consola textarea, #dlg textarea { width: 100%; min-height: 90px; font-family: Consolas, monospace; font-size: 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+#dlg textarea { min-height: 280px; }
+#dlg { border: 0; border-radius: 12px; padding: 20px; width: min(640px, 92vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+#dlg::backdrop { background: rgba(15,27,42,.45); }
+#dlg .acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+@media (max-width: 1100px) {
+  .grelha-rack { grid-template-columns: minmax(0,1fr); }
+  .duas { grid-template-columns: minmax(0,1fr); }
+  .form { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .form > div[style] { grid-column: span 2 !important; }
+}
+@media (max-width: 700px) {
+  header { flex-wrap: wrap; gap: 8px; }
+  nav { overflow-x: auto; }
+  .rack table { border-spacing: 4px; }
+  .rack { padding: 10px 4px 6px; }
+  .rack th { font-size: 11px; }
+  .cel { width: 50px; height: 66px; padding: 14px 1px 2px; border-radius: 8px; }
+  .cel .slot { top: 2px; left: 4px; font-size: 10px; }
+  .cel .num { font-size: 10.5px; }
+  .tubo { width: 22px; height: 22px; margin: 0 auto 3px; }
+  .intro .btn { position: static; margin-top: 6px; }
+  .rack-wrap { gap: 0; }
+  .cel .tipo { display: none; }
+  .torre { display: none; }
+  .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .dados-wrap { overflow-x: auto; }
+}
+.cartao:has(table.dados) { overflow-x: auto; }
+
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">Rack Inteligente de Amostras<small>Gémeo digital · NFC · EPD NOVA FCT</small></div>
+  <div class="espaco"></div>
+  <label>Rack
+    <select id="selRack"></select>
+  </label>
+  <label>Utilizador
+    <select id="selUser">
+      <option>Ana Costa (técnica)</option>
+      <option>Inês Lopes (técnica)</option>
+      <option>Rui Matos (resp. qualidade)</option>
+    </select>
+  </label>
+  <button class="sino" onclick="mostrar('alertas')">Alertas <b id="sinoN">0</b></button>
+</header>
+
+<nav>
+  <button data-v="rack" class="ativo">Rack</button>
+  <button data-v="amostras">Amostras</button>
+  <button data-v="regras">Regras</button>
+  <button data-v="alertas">Alertas <span class="cont" id="navN">0</span></button>
+  <button data-v="historico">Histórico</button>
+</nav>
+
+<main>
+  <!-- ================= RACK ================= -->
+  <section class="vista ativa" id="v-rack">
+    <div class="intro" id="intro">
+      <p><b>Protótipo da plataforma do Rack Inteligente de Amostras</b> (Projeto Integrado de EPD, NOVA FCT). O rack 3 × 5 identifica cada tubo por NFC e esta página é o seu gémeo digital. Como o protótipo não tem eletrónica, as leituras vêm do <b>simulador</b> (painel da posição), que envia as mesmas mensagens JSON que o ESP32. Experimente: clique numa posição vazia e coloque um tubo, ou coloque a Base (S10) em A2, ao lado do Ácido (A1).</p>
+      <p class="nota">Dados fictícios de um laboratório de controlo de qualidade. Tudo o que fizer fica só no seu browser; "Repor estado inicial da demo" volta ao início.</p>
+      <button class="btn peq" onclick="this.parentElement.remove()">Fechar</button>
+    </div>
+    <div class="grelha-rack">
+      <div class="cartao">
+        <div class="procura">
+          <input id="procura" placeholder="Procurar amostra: número, tipo, descrição ou sapata (ex.: 0415, Ácido, S03)" autocomplete="off">
+          <div class="resultados" id="resultados" hidden></div>
+        </div>
+        <div class="faixa-desligado" id="faixaDesl"></div>
+        <div class="rack-wrap">
+          <div class="rack" id="rack"></div>
+          <div class="torre">
+            <div>Torre<br>ESP32</div>
+            <div class="led" id="led"></div>
+            <div id="ledTxt">—</div>
+          </div>
+        </div>
+        <div class="legenda">
+          <span style="--c:var(--verde)">OK</span>
+          <span style="--c:var(--amarelo)">Perto do prazo</span>
+          <span style="--c:var(--vermelho)">Regra violada / posição errada / fora de prazo</span>
+          <span style="--c:var(--laranja)">Tubo sem identificação</span>
+          <span style="--c:var(--vazio)">Vazio</span>
+          <span style="--c:var(--manut)">🔧 Manutenção</span>
+        </div>
+        <div class="kpis" id="kpis"></div>
+      </div>
+
+      <div class="cartao painel">
+        <h2 id="painelTit">Posição</h2>
+        <div id="detalhe"><p class="vazio-msg">Clique numa posição do rack para ver a amostra e simular movimentos.</p></div>
+        
+        <div class="sim">
+          <h3>Simulador de leituras (substitui o ESP32)</h3>
+          <div id="simAcoes"></div>
+          <div class="energia">
+            <button class="btn peq" id="btnLigar">Ligar rack</button>
+            <button class="btn peq perigo" id="btnDesligar">Desligar rack</button>
+            <button class="btn peq perigo" id="btnDesligarJa" title="Recua o último sinal para não esperar 60 s">Desligar já (sem esperar 60 s)</button>
+          </div>
+          <div class="energia" style="margin-top:6px">
+            <button class="btn peq" id="btnReiniciar">Repor estado inicial da demo</button>
+          </div>
+          <h3 style="margin-top:14px">Última mensagem enviada ao /api/eventos</h3>
+          <div class="json" id="ultimaMsg">—</div>
+          <details class="consola">
+            <summary>Enviar uma mensagem JSON como o ESP32</summary>
+            <textarea id="jsonIn" spellcheck="false">{"rack_id": "R01", "slot": "E1", "uid": "04:A2:B9:C1:D2:E3:8E", "presenca": true, "evento": "entrada", "timestamp": "2026-12-10T10:00:00Z"}</textarea>
+            <button class="btn peq prim" id="btnEnviarJson">Enviar para /api/eventos</button>
+            <p class="nota">Experimente um slot inválido (ex.: F2) para ver a validação do contrato.</p>
+          </details>
+        </div>
+        
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= AMOSTRAS ================= -->
+  <section class="vista" id="v-amostras">
+    <div class="cartao">
+      <h2 id="formAmTit">Registar amostra</h2>
+      <form class="form" id="formAm" onsubmit="return guardarAmostra(event)">
+        <input type="hidden" name="id">
+        <label>Número *<input name="numero" required placeholder="QC-26-0430"></label>
+        <label>Tipo de produto *<input name="tipo" list="listaTipos" required></label>
+        <label>Descrição<input name="descricao"></label>
+        <label>Prazo *<input name="prazo" type="date" required></label>
+        <label>Responsável *<input name="responsavel" required></label>
+        <label>Tag (sapata)<select name="uid" id="selTag"></select></label>
+        <label>Rack previsto<select name="rack_previsto" id="selRackPrev"></select></label>
+        <label>Posição prevista<select name="slot_previsto" id="selSlotPrev"></select></label>
+        <div style="grid-column: span 4; display:flex; gap:8px">
+          <button class="btn prim" type="submit">Guardar</button>
+          <button class="btn" type="button" onclick="limparForm()">Limpar</button>
+        </div>
+      </form>
+      <datalist id="listaTipos"></datalist>
+    </div>
+    <div class="cartao" style="margin-top:16px">
+      <h2>Amostras</h2>
+      <table class="dados" id="tabAm"></table>
+    </div>
+  </section>
+
+  <!-- ================= REGRAS ================= -->
+  <section class="vista" id="v-regras">
+    <div class="duas">
+      <div class="cartao">
+        <h2>Regras de compatibilidade</h2>
+        <table class="dados" id="tabRegras"></table>
+        <h3>Nova regra</h3>
+        <form class="form" style="grid-template-columns: 1fr 1.4fr 1fr auto" onsubmit="return criarRegra(event)">
+          <label>Tipo<input name="tipo_a" list="listaTipos" required></label>
+          <label>Âmbito<select name="ambito" id="selAmbito"></select></label>
+          <label id="lblB">Tipo<input name="tipo_b" list="listaTipos" required></label>
+          <button class="btn prim">Adicionar</button>
+        </form>
+        <p class="nota">"Ao lado" considera os vizinhos na mesma fila e na mesma coluna (sem diagonais).</p>
+      </div>
+      <div class="cartao">
+        <h2>Parâmetros dos alertas</h2>
+        <form class="form" style="grid-template-columns: 1fr" id="formPar" onsubmit="return guardarPar(event)">
+          <label>Aviso de prazo: faltam N dias ou menos<input type="number" min="0" name="dias_aviso_prazo"></label>
+          <label>Alerta de amostra fora do rack há mais de T minutos<input type="number" min="0" name="minutos_fora_rack"></label>
+          <label>Rack desligado sem sinal há mais de (segundos)<input type="number" min="0" name="segundos_desligado"></label>
+          <div><button class="btn prim">Guardar parâmetros</button></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ALERTAS ================= -->
+  <section class="vista" id="v-alertas">
+    <div class="duas">
+      <div class="cartao"><h2>Alertas ativos</h2><div id="listaAtivos"></div></div>
+      <div class="cartao"><h2>Alertas resolvidos</h2><div id="listaResolvidos"></div></div>
+    </div>
+  </section>
+
+  <!-- ================= HISTÓRICO ================= -->
+  <section class="vista" id="v-historico">
+    <div class="cartao">
+      <h2>Histórico de eventos (rastreabilidade)</h2>
+      <div class="filtros">
+        <select id="fRack"><option value="">Todos os racks</option></select>
+        <select id="fSlot"><option value="">Todas as posições</option></select>
+        <select id="fEvento">
+          <option value="">Todos os eventos</option>
+          <option>entrada</option><option>saida</option><option>tag_ilegivel</option>
+          <option>sensor_incoerente</option><option>registo_amostra</option><option>descarte</option>
+          <option>alerta_reconhecido</option>
+        </select>
+        <input id="fAmostra" placeholder="Amostra">
+        <button class="btn" onclick="carregarHist()">Filtrar</button>
+        <button class="btn prim" onclick="exportarCSV()">Exportar CSV (auditoria)</button>
+      </div>
+      <table class="dados" id="tabHist"></table>
+    </div>
+  </section>
+</main>
+
+
+<dialog id="dlg"><p id="dlgTxt"></p><div id="dlgExtra"></div><div class="acoes"><button class="btn" id="dlgNao">Cancelar</button><button class="btn prim" id="dlgSim">Confirmar</button></div></dialog>
+<div id="toasts"></div>
+<script>
+{
+const COM_SIMULADOR = true;
+// ===== Backend local: a mesma lógica da versão Flask (eventos, regras, alertas, simulador), a correr no browser =====
+// Como no rack impresso: letras A a E ao longo do lado comprido (colunas), números 1 a 3 nas filas (1 = frente)
+const FILAS = [1, 2, 3], COLUNAS = ["A", "B", "C", "D", "E"];
+const SLOTS = COLUNAS.flatMap((c) => FILAS.map((f) => c + f));
+const PARAM_DEF = { dias_aviso_prazo: 3, minutos_fora_rack: 15, segundos_desligado: 60 };
+const AMBITOS = { adjacente: "não pode estar ao lado de", mesmo_rack: "não pode estar no mesmo rack que", so_rack_marcado: "só pode estar em racks marcados como" };
+const TIPOS_EVENTO = new Set(["entrada", "saida", "tag_ilegivel", "sensor_incoerente", "estado"]);
+const UIDS = Array.from({ length: 15 }, (_, i) => "04A2B9C1D2E3" + (0x80 + i).toString(16).toUpperCase());
+const PRIORIDADE = { vazio: 0, verde: 1, amarelo: 2, vermelho: 3, laranja: 4 };
+const CHAVE_LS = "rack-nfc-demo-v3";
+
+const isoNow = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+const hojeStr = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const somaDias = (n) => { const d = new Date(hojeStr() + "T00:00:00"); d.setDate(d.getDate() + n); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const diasAte = (p) => Math.round((new Date(p + "T00:00:00") - new Date(hojeStr() + "T00:00:00")) / 864e5);
+const fmtData = (p) => p.split("-").reverse().join("/");
+
+let DB;
+const seq = { evento: 0, alerta: 0, amostra: 0, regra: 0 };
+
+function semear() {
+  const agora = isoNow(), antes = new Date(Date.now() - 30 * 6e4).toISOString().replace(/\.\d+Z$/, "Z");
+  Object.keys(seq).forEach((k) => (seq[k] = 0));
+  DB = {
+    rack: [{ rack_id: "R01", nome: "Bancada QC 1", marcacao: null, ultimo_sinal: agora },
+           { rack_id: "R02", nome: "Frigorífico biológicas", marcacao: "biológico", ultimo_sinal: agora }],
+    tag: UIDS.map((uid, i) => ({ uid, etiqueta: "S" + String(i + 1).padStart(2, "0") })),
+    posicao: [], amostra: [], regra: [], evento: [], alerta: [], parametro: { ...PARAM_DEF },
+  };
+  for (const r of ["R01", "R02"]) for (const s of SLOTS) DB.posicao.push({ rack_id: r, slot: s, uid_atual: null, presenca: 0, anomalia: null, desde: null });
+  const am = [
+    ["QC-26-0412", 1, "Ácido", "HCl 0,1 M – titulação", 40, "Ana Costa", "R01:A1", "R01:A1"],
+    ["QC-26-0413", 2, "Produto acabado", "Lote 2611 creme hidratante", 20, "Ana Costa", "R01:B1", "R01:B1"],
+    ["QC-26-0414", 3, "Padrão de referência", "Padrão cafeína USP", 90, "Rui Matos", "R01:C1", "R01:C1"],
+    ["QC-26-0415", 4, "Produto acabado", "Lote 2612 champô", 2, "Rui Matos", "R01:D1", "R01:D1"],
+    ["QC-26-0416", 5, "Matéria-prima", "Glicerina – receção 18/11", 30, "Ana Costa", "R01:C2", "R01:C2"],
+    ["QC-26-0417", 6, "Inflamável", "Etanol 96% – solvente", 60, "Inês Lopes", "R01:B2", "R01:B2"],
+    ["QC-26-0418", 7, "Matéria-prima", "Ácido cítrico – receção", 25, "Inês Lopes", "R01:A3", "R01:A3"],
+    ["QC-26-0419", 8, "Produto acabado", "Lote 2613 gel de banho", 15, "Rui Matos", "R01:C3", "R01:C3"],
+    ["QC-26-0420", 9, "Padrão de referência", "Padrão parabeno", 45, "Ana Costa", "R01:E3", "R01:E3"],
+    ["QC-26-0421", 10, "Base", "NaOH 0,1 M – titulação", 40, "Ana Costa", null, null],
+    ["QC-26-0422", 11, "Oxidante", "H2O2 3% – ensaio", 30, "Inês Lopes", null, null],
+    ["QC-26-0398", 12, "Produto acabado", "Lote 2598 loção – retenção", -2, "Rui Matos", null, null],
+    ["QC-26-0423", 13, "Biológica", "Swab ambiental sala limpa", 5, "Inês Lopes", "R02:A1", null],
+    ["QC-26-0424", 14, "Matéria-prima", "Pantenol – receção", 50, "Ana Costa", "R01:D2", null],
+  ];
+  for (const [numero, sap, tipo, descricao, prazo, responsavel, prev, col] of am) {
+    const uid = UIDS[sap - 1];
+    const [rp, sp] = prev ? prev.split(":") : [null, null];
+    DB.amostra.push({ id: ++seq.amostra, numero, uid, tipo, descricao, data_entrada: somaDias(-7), prazo: somaDias(prazo),
+      responsavel, rack_previsto: rp, slot_previsto: sp, estado: col ? "no_rack" : "fora", fora_desde: null });
+    if (col) {
+      const [r, s] = col.split(":");
+      Object.assign(pos(r, s), { uid_atual: uid, presenca: 1, desde: agora });
+      DB.evento.push({ id: ++seq.evento, timestamp: antes, rack_id: r, slot: s, uid, presenca: 1, evento: "entrada", amostra: numero, origem: "simulador", utilizador: null, detalhe: "estado inicial da demonstração" });
+    }
+  }
+  [["Ácido", "Base", "adjacente"], ["Oxidante", "Inflamável", "mesmo_rack"], ["Biológica", "biológico", "so_rack_marcado"]]
+    .forEach(([a, b, amb]) => DB.regra.push({ id: ++seq.regra, tipo_a: a, tipo_b: b, ambito: amb, ativa: 1 }));
+}
+
+function guardar() { try { localStorage.setItem(CHAVE_LS, JSON.stringify({ DB, seq })); } catch (e) {} }
+function carregar() {
+  try { const x = JSON.parse(localStorage.getItem(CHAVE_LS)); if (x && x.DB) { DB = x.DB; Object.assign(seq, x.seq); return; } } catch (e) {}
+  semear();
+}
+
+const pos = (r, s) => DB.posicao.find((p) => p.rack_id === r && p.slot === s);
+const amostraPorUid = (uid) => uid ? DB.amostra.find((a) => a.uid === uid) : null;
+const etiqueta = (uid) => DB.tag.find((t) => t.uid === uid)?.etiqueta;
+const P = (n) => Number(DB.parametro[n] ?? PARAM_DEF[n]);
+
+class ErroAPI extends Error {}
+
+// ---------- contrato de eventos ----------
+function normalizarUid(uid) {
+  if (uid == null || uid === "") return null;
+  const l = String(uid).replace(/[^0-9a-f]/gi, "").toUpperCase();
+  if (!/^[0-9A-F]{14}$/.test(l)) throw new ErroAPI(`uid inválido: '${uid}' (esperado: 7 bytes em hexadecimal)`);
+  return l;
+}
+function validar(m) {
+  if (!m || typeof m !== "object") throw new ErroAPI("a mensagem tem de ser um objeto JSON");
+  const erros = [];
+  if (!m.rack_id) erros.push("falta rack_id");
+  if (!TIPOS_EVENTO.has(m.evento)) erros.push(`evento desconhecido: '${m.evento}'`);
+  if (m.evento !== "estado" && !SLOTS.includes(m.slot)) erros.push(`slot inválido: '${m.slot}' (A1 a E3)`);
+  let ts = m.timestamp ? new Date(m.timestamp) : new Date();
+  if (isNaN(ts)) { erros.push(`timestamp inválido: '${m.timestamp}' (ISO 8601, UTC)`); ts = new Date(); }
+  let uid = null;
+  try { uid = normalizarUid(m.uid); } catch (e) { erros.push(e.message); }
+  if (["entrada", "saida", "tag_ilegivel", "sensor_incoerente"].includes(m.evento) && typeof m.presenca !== "boolean") erros.push("presenca tem de ser true ou false");
+  if (["entrada", "sensor_incoerente"].includes(m.evento) && !uid) erros.push(`o evento ${m.evento} precisa de uid`);
+  if (erros.length) throw new ErroAPI(erros.join("; "));
+  return { rack_id: m.rack_id, slot: m.evento === "estado" ? null : m.slot, uid, presenca: m.presenca, evento: m.evento, timestamp: ts.toISOString().replace(/\.\d+Z$/, "Z") };
+}
+
+function processarEvento(msg, origem = "hardware", utilizador = null) {
+  const ev = validar(msg);
+  const { rack_id: r, slot: s, timestamp: ts } = ev;
+  let uid = ev.uid;
+  if (!DB.rack.find((x) => x.rack_id === r)) {
+    DB.rack.push({ rack_id: r, nome: "Rack " + r, marcacao: null, ultimo_sinal: null });
+    SLOTS.forEach((sl) => DB.posicao.push({ rack_id: r, slot: sl, uid_atual: null, presenca: 0, anomalia: null, desde: null }));
+  }
+  DB.rack.find((x) => x.rack_id === r).ultimo_sinal = isoNow();
+  if (ev.evento === "estado") return ev;
+  const p = pos(r, s);
+  if (ev.evento === "entrada") {
+    DB.posicao.filter((q) => q.uid_atual === uid && q !== p).forEach((q) => Object.assign(q, { uid_atual: null, presenca: 0, anomalia: null, desde: ts }));
+    Object.assign(p, { uid_atual: uid, presenca: 1, anomalia: null, desde: ts });
+    const a = amostraPorUid(uid); if (a) Object.assign(a, { estado: "no_rack", fora_desde: null });
+  } else if (ev.evento === "saida") {
+    const u = uid || p.uid_atual;
+    Object.assign(p, { uid_atual: null, presenca: 0, anomalia: null, desde: ts });
+    const a = amostraPorUid(u); if (a && a.estado === "no_rack") Object.assign(a, { estado: "fora", fora_desde: ts });
+    uid = u;
+  } else if (ev.evento === "tag_ilegivel") {
+    Object.assign(p, { uid_atual: null, presenca: 1, anomalia: "tag_ilegivel", desde: ts });
+  } else if (ev.evento === "sensor_incoerente") {
+    Object.assign(p, { uid_atual: uid, presenca: 0, anomalia: "sensor_incoerente" });
+    const a = amostraPorUid(uid); if (a) Object.assign(a, { estado: "no_rack", fora_desde: null });
+  }
+  DB.evento.push({ id: ++seq.evento, timestamp: ts, rack_id: r, slot: s, uid, presenca: ev.presenca ? 1 : 0, evento: ev.evento,
+    amostra: amostraPorUid(uid)?.numero || null, origem, utilizador, detalhe: null });
+  return ev;
+}
+function registarAcao(evento, detalhe, utilizador, x = {}) {
+  DB.evento.push({ id: ++seq.evento, timestamp: isoNow(), rack_id: x.rack_id || null, slot: x.slot || null, uid: x.uid || null,
+    presenca: null, evento, amostra: x.amostra || null, origem: "utilizador", utilizador, detalhe });
+}
+
+// ---------- motor de regras e alertas ----------
+function vizinhos(slot) {
+  const c = slot[0], f = +slot.slice(1), ci = COLUNAS.indexOf(c), out = [];
+  if (ci > 0) out.push(COLUNAS[ci - 1] + f);
+  if (ci < COLUNAS.length - 1) out.push(COLUNAS[ci + 1] + f);
+  if (FILAS.includes(f - 1)) out.push(c + (f - 1));
+  if (FILAS.includes(f + 1)) out.push(c + (f + 1));
+  return out;
+}
+const descreverRegra = (r) => `${r.tipo_a} ${AMBITOS[r.ambito]} ${r.tipo_b}`;
+
+function avaliar() {
+  const agora = Date.now(), nDias = P("dias_aviso_prazo"), tMin = P("minutos_fora_rack"), sDesl = P("segundos_desligado");
+  const celulas = new Map(), alertas = [];
+  const alerta = (chave, tipo, severidade, mensagem, rack_id = null, slot = null, amostra = null) => alertas.push({ chave, tipo, severidade, mensagem, rack_id, slot, amostra });
+  const marcar = (r, s, cor, motivo) => { const c = celulas.get(r + ":" + s); if (PRIORIDADE[cor] > PRIORIDADE[c.cor]) c.cor = cor; c.motivos.push(motivo); };
+
+  for (const p of DB.posicao) {
+    const a = p.uid_atual ? amostraPorUid(p.uid_atual) : null, r = p.rack_id, s = p.slot;
+    const ocup = !!p.uid_atual || !!p.presenca;
+    celulas.set(r + ":" + s, { rack_id: r, slot: s, uid: p.uid_atual, presenca: !!p.presenca, anomalia: p.anomalia, desde: p.desde,
+      sapata: etiqueta(p.uid_atual), amostra: a || null, cor: ocup ? "verde" : "vazio", motivos: [], manutencao: p.anomalia === "sensor_incoerente" });
+    if (p.anomalia === "tag_ilegivel") {
+      marcar(r, s, "laranja", "Tubo sem identificação");
+      alerta(`ilegivel:${r}:${s}`, "tag_ilegivel", "critico", `Tubo sem identificação em ${r}·${s}: há tubo mas a tag não é lida (espiral danificada?). Verificar a amostra.`, r, s);
+    }
+    if (p.anomalia === "sensor_incoerente") {
+      celulas.get(r + ":" + s).motivos.push("Sensor de presença incoerente");
+      alerta(`sensor:${r}:${s}`, "sensor_incoerente", "manutencao", `Manutenção em ${r}·${s}: a tag é lida mas o sensor ótico não vê o tubo (sensor sujo ou avariado).`, r, s, a?.numero);
+    }
+    if (p.uid_atual && !a) {
+      marcar(r, s, "vermelho", "Tag sem amostra associada");
+      alerta(`desconhecida:${r}:${s}:${p.uid_atual}`, "tag_desconhecida", "critico", `Tag ${etiqueta(p.uid_atual) || p.uid_atual} em ${r}·${s} não tem amostra associada. Registar a amostra antes de a usar.`, r, s);
+    }
+  }
+  for (const a of DB.amostra.filter((x) => x.estado !== "descartada")) {
+    const dias = diasAte(a.prazo);
+    const c = a.uid ? [...celulas.values()].find((x) => x.uid === a.uid) : null;
+    const r = c?.rack_id || null, s = c?.slot || null;
+    if (dias < 0) {
+      if (c) marcar(r, s, "vermelho", `Fora de prazo há ${-dias} dia(s)`);
+      alerta(`prazo:${a.numero}`, "fora_prazo", "critico", `Amostra ${a.numero} (${a.tipo}) fora de prazo desde ${fmtData(a.prazo)}${c ? `, em ${r}·${s}.` : ", fora do rack."} Rever ou descartar.`, r, s, a.numero);
+    } else if (dias <= nDias) {
+      if (c) marcar(r, s, "amarelo", `Prazo em ${dias} dia(s)`);
+      alerta(`prazo_perto:${a.numero}`, "perto_prazo", "aviso", `Amostra ${a.numero} (${a.tipo}) termina o prazo em ${dias} dia(s) (${fmtData(a.prazo)}).`, r, s, a.numero);
+    }
+    if (c && a.slot_previsto && (a.rack_previsto !== r || a.slot_previsto !== s)) {
+      marcar(r, s, "vermelho", `Posição errada (prevista ${a.rack_previsto}·${a.slot_previsto})`);
+      alerta(`posicao:${a.numero}:${r}:${s}`, "posicao_errada", "critico", `Amostra ${a.numero} em ${r}·${s}, mas a posição prevista é ${a.rack_previsto}·${a.slot_previsto}.`, r, s, a.numero);
+    }
+    if (a.estado === "fora" && a.fora_desde) {
+      const min = (agora - new Date(a.fora_desde)) / 6e4;
+      if (min > tMin) alerta(`fora:${a.numero}:${a.fora_desde}`, "fora_rack", "aviso", `Amostra ${a.numero} fora do rack há ${Math.floor(min)} min (limite ${tMin} min).`, null, null, a.numero);
+    }
+  }
+  const regras = DB.regra.filter((g) => g.ativa);
+  for (const rack of DB.rack) {
+    const oc = [...celulas.values()].filter((c) => c.rack_id === rack.rack_id && c.amostra);
+    for (const g of regras) {
+      if (g.ambito === "so_rack_marcado") {
+        for (const c of oc) if (c.amostra.tipo === g.tipo_a && rack.marcacao !== g.tipo_b) {
+          marcar(rack.rack_id, c.slot, "vermelho", `Regra #${g.id}: só em racks '${g.tipo_b}'`);
+          alerta(`regra:${g.id}:${rack.rack_id}:${c.slot}`, "regra", "critico", `Regra #${g.id}: ${g.tipo_a} (${c.amostra.numero}) só pode estar em racks marcados '${g.tipo_b}', está em ${rack.rack_id}·${c.slot}.`, rack.rack_id, c.slot, c.amostra.numero);
+        }
+        continue;
+      }
+      for (let i = 0; i < oc.length; i++) for (let j = i + 1; j < oc.length; j++) {
+        const t1 = oc[i].amostra.tipo, t2 = oc[j].amostra.tipo;
+        const casa = (t1 === g.tipo_a && t2 === g.tipo_b) || (t1 === g.tipo_b && t2 === g.tipo_a);
+        if (!casa) continue;
+        if (g.ambito === "adjacente" && !vizinhos(oc[i].slot).includes(oc[j].slot)) continue;
+        const [ca, cb] = oc[i].slot < oc[j].slot ? [oc[i], oc[j]] : [oc[j], oc[i]];
+        const mot = `Regra #${g.id}: ${ca.amostra.tipo} / ${cb.amostra.tipo}`;
+        marcar(rack.rack_id, ca.slot, "vermelho", mot); marcar(rack.rack_id, cb.slot, "vermelho", mot);
+        const rel = g.ambito === "adjacente" ? "ao lado de" : "no mesmo rack que";
+        alerta(`regra:${g.id}:${rack.rack_id}:${ca.slot}-${cb.slot}`, "regra", "critico", `Regra #${g.id}: ${ca.amostra.tipo} (${ca.amostra.numero}, ${ca.slot}) ${rel} ${cb.amostra.tipo} (${cb.amostra.numero}, ${cb.slot}) em ${rack.rack_id}.`, rack.rack_id, ca.slot, ca.amostra.numero);
+      }
+    }
+  }
+  const estadoRacks = DB.rack.map((rk) => {
+    const seg = rk.ultimo_sinal ? Math.floor((agora - new Date(rk.ultimo_sinal)) / 1000) : null;
+    const ligado = seg !== null && seg <= sDesl;
+    if (!ligado) alerta(`desligado:${rk.rack_id}`, "rack_desligado", "critico", `Rack ${rk.rack_id} desligado: sem sinal há ${seg === null ? "muito tempo" : seg + " s"} (limite ${sDesl} s). A matriz mostra o último estado conhecido.`, rk.rack_id);
+    return { ...rk, ligado, segundos_sem_sinal: seg };
+  });
+  // sincronizar alertas
+  const agoraS = isoNow(), atuais = new Map(alertas.map((a) => [a.chave, a]));
+  const ativos = new Map(DB.alerta.filter((a) => !a.resolvido_em).map((a) => [a.chave, a]));
+  for (const [k, a] of atuais) {
+    if (ativos.has(k)) ativos.get(k).mensagem = a.mensagem;
+    else DB.alerta.push({ id: ++seq.alerta, ...a, criado_em: agoraS, resolvido_em: null, reconhecido_por: null, reconhecido_em: null });
+  }
+  for (const [k, a] of ativos) if (!atuais.has(k)) a.resolvido_em = agoraS;
+  return { estadoRacks, celulas };
+}
+
+// ---------- simulador ----------
+const msg = (rack_id, slot, uid, presenca, evento) => ({ rack_id, slot, uid, presenca, evento, timestamp: isoNow() });
+function acaoSimulador(nome, d) {
+  const r = d.rack_id || "R01", s = d.slot, out = [];
+  const p = s ? pos(r, s) : null;
+  if (nome === "colocar") {
+    if (!d.uid) throw new ErroAPI("escolha o tubo (tag) a colocar");
+    if (p.uid_atual || p.presenca) throw new ErroAPI(`a posição ${s} já está ocupada`);
+    const antiga = DB.posicao.find((q) => q.uid_atual === d.uid);
+    if (antiga) out.push(msg(antiga.rack_id, antiga.slot, d.uid, false, "saida"));
+    out.push(msg(r, s, d.uid, true, "entrada"));
+  } else if (nome === "retirar") {
+    if (!(p.uid_atual || p.presenca)) throw new ErroAPI(`a posição ${s} está vazia`);
+    out.push(msg(r, s, p.uid_atual, false, "saida"));
+  } else if (nome === "trocar") {
+    const p2 = pos(r, d.slot2);
+    if (!p.uid_atual || !p2?.uid_atual) throw new ErroAPI("para trocar, as duas posições têm de ter tubos identificados");
+    out.push(msg(r, s, p.uid_atual, false, "saida"), msg(r, d.slot2, p2.uid_atual, false, "saida"),
+             msg(r, s, p2.uid_atual, true, "entrada"), msg(r, d.slot2, p.uid_atual, true, "entrada"));
+  } else if (nome === "tag_danificada") {
+    if (p.uid_atual || p.presenca) throw new ErroAPI(`a posição ${s} já está ocupada`);
+    out.push(msg(r, s, null, true, "tag_ilegivel"));
+  } else if (nome === "sensor_sujo") {
+    if (!p.uid_atual) throw new ErroAPI("o sensor sujo só se nota com um tubo identificado na posição");
+    out.push(msg(r, s, p.uid_atual, false, "sensor_incoerente"));
+  } else if (nome === "limpar_sensor") {
+    if (p.anomalia !== "sensor_incoerente") throw new ErroAPI("este sensor não está marcado como incoerente");
+    out.push(msg(r, s, p.uid_atual, true, "entrada"));
+  } else throw new ErroAPI("ação desconhecida: " + nome);
+  return out;
+}
+const LIGADOS = { R01: true, R02: true };
+function batimento() {
+  for (const [r, on] of Object.entries(LIGADOS)) if (on) processarEvento({ rack_id: r, evento: "estado" }, "simulador");
+}
+
+// ---------- "API": mesmas rotas que a versão Flask ----------
+function kpis(celulas) {
+  const ocup = celulas.filter((c) => c.uid || c.presenca).length;
+  const mov = DB.evento.filter((e) => e.origem !== "utilizador").length;
+  const rec = DB.alerta.filter((a) => a.reconhecido_em);
+  const t = rec.length ? rec.reduce((s, a) => s + (new Date(a.reconhecido_em) - new Date(a.criado_em)) / 1000, 0) / rec.length : null;
+  return { ocupacao: `${ocup}/${celulas.length}`, movimentos_automaticos: mov, pct_automatico: 100, tempo_medio_reconhecimento_s: t === null ? null : Math.round(t) };
+}
+function tiposConhecidos() {
+  const t = new Set([...DB.amostra.map((a) => a.tipo), ...DB.regra.map((g) => g.tipo_a), ...DB.regra.filter((g) => g.ambito !== "so_rack_marcado").map((g) => g.tipo_b)]);
+  return { tipos: [...t].sort((a, b) => a.localeCompare(b, "pt")), marcacoes: DB.rack.map((r) => r.marcacao).filter(Boolean) };
+}
+function validarAmostra(d, id = null) {
+  const falta = ["numero", "tipo", "prazo", "responsavel"].filter((c) => !String(d[c] || "").trim());
+  if (falta.length) throw new ErroAPI("faltam campos: " + falta.join(", "));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.prazo)) throw new ErroAPI("prazo inválido (AAAA-MM-DD)");
+  if (d.slot_previsto && !SLOTS.includes(d.slot_previsto)) throw new ErroAPI("posição prevista inválida (A1 a E3)");
+  if (d.uid) {
+    d.uid = normalizarUid(d.uid);
+    const o = DB.amostra.find((a) => a.uid === d.uid && a.id !== id);
+    if (o) throw new ErroAPI("esta tag já está associada à amostra " + o.numero);
+  }
+}
+function historico(q, lim = 500) {
+  return DB.evento.filter((e) => (!q.rack_id || e.rack_id === q.rack_id) && (!q.slot || e.slot === q.slot) &&
+    (!q.evento || e.evento === q.evento) && (!q.amostra || (e.amostra || "").toUpperCase().includes(q.amostra.toUpperCase())))
+    .slice().reverse().slice(0, lim);
+}
+function historicoCSV(q) {
+  const campos = ["id", "timestamp", "rack_id", "slot", "uid", "presenca", "evento", "amostra", "origem", "utilizador", "detalhe"];
+  const cel = (v) => { v = v == null ? "" : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return [campos.join(";"), ...historico(q, 1e6).reverse().map((e) => campos.map((k) => cel(e[k])).join(";"))].join("\n");
+}
+
+function rota(metodo, url, body, user) {
+  const u = new URL(url, "http://x"), q = Object.fromEntries(u.searchParams), p = u.pathname;
+  let m;
+  if (p === "/api/estado") {
+    const rack = q.rack || "R01";
+    const { estadoRacks, celulas } = avaliar();
+    const cel = [...celulas.values()].filter((c) => c.rack_id === rack);
+    const ordem = { critico: 0, manutencao: 1, aviso: 2 };
+    return { rack: estadoRacks.find((r) => r.rack_id === rack), racks: estadoRacks, filas: FILAS, colunas: COLUNAS, celulas: cel,
+      alertas: DB.alerta.filter((a) => !a.resolvido_em).sort((a, b) => ordem[a.severidade] - ordem[b.severidade] || b.id - a.id),
+      kpis: kpis(cel), simulador: { ativo: true, ligados: LIGADOS } };
+  }
+  if (p === "/api/eventos" && metodo === "POST") {
+    const lista = Array.isArray(body) ? body : [body], aceites = [], erros = [];
+    for (const x of lista) { try { aceites.push(processarEvento(x, "hardware", user)); } catch (e) { erros.push({ mensagem: x, erro: e.message }); } }
+    avaliar();
+    return { aceites, erros };
+  }
+  if (p === "/api/procurar") {
+    const s = (q.q || "").trim().toUpperCase();
+    if (!s) return [];
+    return DB.amostra.filter((a) => a.estado !== "descartada" && (a.numero.toUpperCase().includes(s) || (a.descricao || "").toUpperCase().includes(s) || a.tipo.toUpperCase().includes(s) || etiqueta(a.uid) === s))
+      .slice(0, 10).map((a) => { const po = a.uid ? DB.posicao.find((x) => x.uid_atual === a.uid) : null; return { ...a, rack_atual: po?.rack_id, slot_atual: po?.slot, sapata: etiqueta(a.uid) }; });
+  }
+  if (p === "/api/simulador/energia") {
+    LIGADOS[body.rack_id || "R01"] = !!body.ligado;
+    const rk = DB.rack.find((r) => r.rack_id === (body.rack_id || "R01"));
+    if (!body.ligado && body.imediato) rk.ultimo_sinal = new Date(Date.now() - (P("segundos_desligado") + 1) * 1000).toISOString().replace(/\.\d+Z$/, "Z");
+    if (body.ligado) processarEvento({ rack_id: rk.rack_id, evento: "estado" }, "simulador");
+    registarAcao("simulador", `rack ${body.ligado ? "ligado" : "desligado"} no simulador`, user, { rack_id: rk.rack_id });
+    return { ligados: LIGADOS };
+  }
+  if ((m = p.match(/^\/api\/simulador\/(\w+)$/))) {
+    const msgs = acaoSimulador(m[1], body || {});
+    msgs.forEach((x) => processarEvento(x, "simulador", user));
+    avaliar();
+    return { mensagens: msgs };
+  }
+  if (p === "/api/amostras" && metodo === "GET") {
+    return DB.amostra.map((a) => { const po = a.uid ? DB.posicao.find((x) => x.uid_atual === a.uid) : null; return { ...a, sapata: etiqueta(a.uid), rack_atual: po?.rack_id, slot_atual: po?.slot }; })
+      .sort((a, b) => (a.estado === "descartada") - (b.estado === "descartada") || a.numero.localeCompare(b.numero));
+  }
+  if (p === "/api/tags") {
+    return DB.tag.map((t) => { const a = amostraPorUid(t.uid), po = DB.posicao.find((x) => x.uid_atual === t.uid); return { ...t, numero: a?.numero, tipo: a?.tipo, estado: a?.estado, rack_id: po?.rack_id, slot: po?.slot }; });
+  }
+  if (p === "/api/tipos") return tiposConhecidos();
+  if (p === "/api/amostras" && metodo === "POST") {
+    const d = { ...body }; validarAmostra(d);
+    if (DB.amostra.find((a) => a.numero === d.numero.trim())) throw new ErroAPI("já existe uma amostra com esse número");
+    const noRack = d.uid && DB.posicao.find((x) => x.uid_atual === d.uid);
+    DB.amostra.push({ id: ++seq.amostra, numero: d.numero.trim(), uid: d.uid || null, tipo: d.tipo.trim(), descricao: (d.descricao || "").trim(),
+      data_entrada: hojeStr(), prazo: d.prazo, responsavel: d.responsavel.trim(), rack_previsto: d.slot_previsto ? d.rack_previsto || null : null,
+      slot_previsto: d.slot_previsto || null, estado: noRack ? "no_rack" : "fora", fora_desde: null });
+    registarAcao("registo_amostra", `amostra registada (${d.tipo})`, user, { uid: d.uid, amostra: d.numero.trim() });
+    avaliar(); return { ok: true };
+  }
+  if ((m = p.match(/^\/api\/amostras\/(\d+)$/)) && metodo === "PUT") {
+    const a = DB.amostra.find((x) => x.id === +m[1]); if (!a) throw new ErroAPI("amostra não encontrada");
+    const d = { ...a, ...body }; validarAmostra(d, a.id);
+    Object.assign(a, { uid: d.uid || null, tipo: d.tipo, descricao: d.descricao, prazo: d.prazo, responsavel: d.responsavel,
+      rack_previsto: d.slot_previsto ? d.rack_previsto || null : null, slot_previsto: d.slot_previsto || null });
+    registarAcao("edicao_amostra", "dados da amostra alterados", user, { uid: a.uid, amostra: a.numero });
+    avaliar(); return { ok: true };
+  }
+  if ((m = p.match(/^\/api\/amostras\/(\d+)\/descartar$/))) {
+    const a = DB.amostra.find((x) => x.id === +m[1]); if (!a) throw new ErroAPI("amostra não encontrada");
+    if (a.uid && DB.posicao.find((x) => x.uid_atual === a.uid)) throw new ErroAPI("retire primeiro o tubo do rack");
+    const uid = a.uid; Object.assign(a, { estado: "descartada", uid: null, fora_desde: null });
+    registarAcao("descarte", "amostra descartada; tag libertada para reutilização", user, { uid, amostra: a.numero });
+    avaliar(); return { ok: true };
+  }
+  if (p === "/api/regras" && metodo === "GET") return { regras: DB.regra.map((g) => ({ ...g, texto: descreverRegra(g) })), parametros: { ...DB.parametro }, ambitos: AMBITOS };
+  if (p === "/api/regras" && metodo === "POST") {
+    const a = (body.tipo_a || "").trim(), b = (body.tipo_b || "").trim();
+    if (!a || !b || !AMBITOS[body.ambito]) throw new ErroAPI("indique os dois tipos e o âmbito");
+    DB.regra.push({ id: ++seq.regra, tipo_a: a, tipo_b: b, ambito: body.ambito, ativa: 1 });
+    registarAcao("regra_criada", `${a} ${AMBITOS[body.ambito]} ${b}`, user); avaliar(); return { ok: true };
+  }
+  if ((m = p.match(/^\/api\/regras\/(\d+)\/ativa$/))) {
+    const g = DB.regra.find((x) => x.id === +m[1]); g.ativa = body.ativa ? 1 : 0;
+    registarAcao("regra_" + (g.ativa ? "ativada" : "desativada"), `#${g.id}: ${descreverRegra(g)}`, user); avaliar(); return { ok: true };
+  }
+  if ((m = p.match(/^\/api\/regras\/(\d+)$/)) && metodo === "DELETE") {
+    const g = DB.regra.find((x) => x.id === +m[1]); DB.regra = DB.regra.filter((x) => x !== g);
+    registarAcao("regra_apagada", `#${g.id}: ${descreverRegra(g)}`, user); avaliar(); return { ok: true };
+  }
+  if (p === "/api/parametros") {
+    for (const k of Object.keys(PARAM_DEF)) if (k in body) {
+      const v = Number(body[k]); if (!Number.isInteger(v) || v < 0) throw new ErroAPI(`${k} tem de ser um inteiro ≥ 0`);
+      DB.parametro[k] = v;
+    }
+    registarAcao("parametros", JSON.stringify(body), user); avaliar(); return { ok: true };
+  }
+  if (p === "/api/alertas") return DB.alerta.slice().reverse().slice(0, 300);
+  if ((m = p.match(/^\/api\/alertas\/(\d+)\/reconhecer$/))) {
+    const a = DB.alerta.find((x) => x.id === +m[1]);
+    Object.assign(a, { reconhecido_por: user, reconhecido_em: isoNow() });
+    registarAcao("alerta_reconhecido", a.mensagem, user, { rack_id: a.rack_id, slot: a.slot, amostra: a.amostra }); return { ok: true };
+  }
+  if (p === "/api/historico") return historico(q);
+  if (p === "/api/reiniciar-demo") { semear(); LIGADOS.R01 = LIGADOS.R02 = true; avaliar(); return { ok: true }; }
+  throw new ErroAPI("rota desconhecida: " + p);
+}
+
+// Rack Inteligente de Amostras – interface
+const $ = (s) => document.querySelector(s);
+const esc = (v) => (v == null ? "" : String(v)).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let ESTADO = null;          // última resposta de /api/estado
+let RACK = "R01";
+let SEL = null;             // posição selecionada
+let ALERTAS_VISTOS = null;  // ids já mostrados como toast
+let TAGS = [];
+
+// ------------------------------------------------------------------ API
+async function api(url, opts = {}) {
+  const metodo = opts.method || "GET";
+  const user = $("#selUser").value.replace(/ \(.*/, "");
+  try {
+    const r = JSON.parse(JSON.stringify(rota(metodo, url, opts.body ? JSON.parse(JSON.stringify(opts.body)) : {}, user)));
+    if (metodo !== "GET") guardar();
+    return r;
+  } catch (e) {
+    if (e instanceof ErroAPI) throw e;
+    console.error(e); throw new Error("erro interno: " + e.message);
+  }
+}
+function confirmar(texto) {
+  return new Promise((ok) => {
+    const d = $("#dlg");
+    $("#dlgTxt").textContent = texto;
+    $("#dlgExtra").innerHTML = "";
+    $("#dlgSim").hidden = false; $("#dlgSim").textContent = "Confirmar"; $("#dlgNao").textContent = "Cancelar";
+    d.showModal();
+    $("#dlgSim").onclick = () => { d.close(); ok(true); };
+    $("#dlgNao").onclick = () => { d.close(); ok(false); };
+  });
+}
+const post = (url, body) => api(url, { method: "POST", body });
+
+function toast(tit, txt, cls = "critico") {
+  const d = document.createElement("div");
+  d.className = "toast " + cls;
+  d.innerHTML = `<b>${esc(tit)}</b>${esc(txt)}`;
+  const box = $("#toasts");
+  box.appendChild(d);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => d.remove(), 5500);
+}
+const falha = (e) => toast("Não foi possível", e.message, "erro");
+
+// ------------------------------------------------------------------ navegação
+function mostrar(v) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("ativo", b.dataset.v === v));
+  document.querySelectorAll(".vista").forEach((s) => s.classList.toggle("ativa", s.id === "v-" + v));
+  if (v === "amostras") carregarAmostras();
+  if (v === "regras") carregarRegras();
+  if (v === "alertas") carregarAlertas();
+  if (v === "historico") carregarHist();
+}
+document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => mostrar(b.dataset.v)));
+
+// ------------------------------------------------------------------ rack (gémeo digital)
+const NOMES_COR = { verde: "OK", amarelo: "Perto do prazo", vermelho: "Atenção", laranja: "Sem identificação", vazio: "Vazio" };
+const fmtHora = (ts) => (ts ? new Date(ts).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "medium" }) : "—");
+
+async function atualizar() {
+  try {
+    ESTADO = await api("/api/estado?rack=" + RACK);
+  } catch (e) { return; }
+  desenharRack();
+  desenharDetalhe();
+  desenharKpis();
+  const n = ESTADO.alertas.length;
+  $("#sinoN").textContent = n;
+  $("#navN").textContent = n;
+  // toasts para alertas novos
+  const ids = new Set(ESTADO.alertas.map((a) => a.id));
+  if (ALERTAS_VISTOS) {
+    ESTADO.alertas.filter((a) => !ALERTAS_VISTOS.has(a.id)).forEach((a) =>
+      toast({ critico: "Alerta", aviso: "Aviso", manutencao: "Manutenção" }[a.severidade], a.mensagem, a.severidade));
+  }
+  ALERTAS_VISTOS = ids;
+  if ($("#v-alertas").classList.contains("ativa")) carregarAlertas();
+  // seletor de racks
+  const sel = $("#selRack");
+  if (sel.options.length !== ESTADO.racks.length) {
+    sel.innerHTML = ESTADO.racks.map((r) => `<option value="${esc(r.rack_id)}">${esc(r.rack_id)} · ${esc(r.nome)}</option>`).join("");
+    sel.value = RACK;
+  }
+}
+
+function desenharRack() {
+  const { filas, colunas, celulas, rack } = ESTADO;
+  const porSlot = Object.fromEntries(celulas.map((c) => [c.slot, c]));
+  let h = "<table><tr><th></th>" + colunas.map((c) => `<th>${c}</th>`).join("") + "</tr>";
+  // Vista de cima com o técnico à frente: fila 3 atrás (em cima), fila 1 à frente (em baixo)
+  [...filas].reverse().forEach((f) => {
+    h += `<tr><th>${f}</th>`;
+    colunas.forEach((c) => {
+      const cel = porSlot[c + f];
+      const a = cel.amostra;
+      let num = "", tipo = "";
+      if (a) { num = a.numero.replace(/^QC-\d\d-/, ""); tipo = a.tipo; }
+      else if (cel.anomalia === "tag_ilegivel") { num = "Sem ID"; tipo = "tag ilegível"; }
+      else if (cel.uid) { num = cel.sapata || "?"; tipo = "tag sem amostra"; }
+      h += `<td><div class="cel ${cel.cor} ${cel.manutencao ? "manut" : ""} ${SEL === cel.slot ? "sel" : ""}"
+                data-slot="${cel.slot}" title="${esc(cel.motivos.join(" · ") || NOMES_COR[cel.cor])}">
+              <span class="slot">${cel.slot}</span>${cel.manutencao ? '<span class="chave">🔧</span>' : ""}
+              <div class="tubo"></div><div class="num">${esc(num)}</div><div class="tipo">${esc(tipo)}</div>
+            </div></td>`;
+    });
+    h += "</tr>";
+  });
+  h += "</table><div class='frente'>▼ FRENTE ▼</div>";
+  const el = $("#rack");
+  el.innerHTML = h;
+  el.classList.toggle("desligado", !rack.ligado);
+  el.querySelectorAll(".cel").forEach((d) => (d.onclick = () => { SEL = d.dataset.slot; desenharRack(); desenharDetalhe(); }));
+  if (REALCE) { const d = el.querySelector(`[data-slot="${REALCE}"]`); d && d.classList.add("realce"); }
+
+  const led = $("#led"), txt = $("#ledTxt");
+  const temCritico = ESTADO.alertas.some((a) => a.rack_id === RACK && a.severidade === "critico");
+  led.className = "led " + (!rack.ligado ? "" : temCritico ? "erro" : "ok");
+  txt.textContent = !rack.ligado ? "Sem ligação" : temCritico ? "Alerta" : "Ligado";
+  const faixa = $("#faixaDesl");
+  faixa.classList.toggle("mostrar", !rack.ligado);
+  faixa.textContent = rack.ligado ? "" :
+    `Rack ${rack.rack_id} desligado – sem sinal há ${rack.segundos_sem_sinal ?? "?"} s. A matriz mostra o último estado conhecido.`;
+}
+
+function desenharKpis() {
+  const k = ESTADO.kpis;
+  const t = k.tempo_medio_reconhecimento_s;
+  $("#kpis").innerHTML = [
+    [k.ocupacao, "posições ocupadas"],
+    [ESTADO.alertas.filter((a) => a.rack_id === RACK || !a.rack_id).length, "alertas ativos"],
+    [k.movimentos_automaticos + ` (${k.pct_automatico}%)`, "movimentos registados sem intervenção manual"],
+    [t == null ? "—" : t < 120 ? t + " s" : Math.round(t / 60) + " min", "tempo médio até reconhecer um alerta"],
+  ].map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+}
+
+function desenharDetalhe() {
+  if (!SEL) return;
+  const cel = ESTADO.celulas.find((c) => c.slot === SEL);
+  const a = cel.amostra;
+  $("#painelTit").textContent = `Posição ${RACK} · ${SEL}`;
+  let h = '<div class="det">';
+  if (a) {
+    const dias = Math.round((new Date(a.prazo) - new Date(new Date().toDateString())) / 864e5);
+    h += `<dl>
+      <dt>Amostra</dt><dd>${esc(a.numero)}</dd>
+      <dt>Tipo</dt><dd>${esc(a.tipo)}</dd>
+      <dt>Descrição</dt><dd>${esc(a.descricao)}</dd>
+      <dt>Prazo</dt><dd>${esc(a.prazo)} (${dias < 0 ? "expirou há " + -dias : "faltam " + dias} dia(s))</dd>
+      <dt>Responsável</dt><dd>${esc(a.responsavel)}</dd>
+      <dt>Prevista</dt><dd>${a.slot_previsto ? esc(a.rack_previsto + " · " + a.slot_previsto) : "—"}</dd>
+      <dt>Sapata / UID</dt><dd>${esc(cel.sapata || "")} · <code>${esc(cel.uid)}</code></dd>
+      <dt>Na posição desde</dt><dd>${fmtHora(cel.desde)}</dd></dl>`;
+  } else if (cel.anomalia === "tag_ilegivel") {
+    h += `<dl><dt>Estado</dt><dd>Há tubo, mas a tag não responde</dd><dt>Desde</dt><dd>${fmtHora(cel.desde)}</dd></dl>`;
+  } else if (cel.uid) {
+    h += `<dl><dt>Tag</dt><dd>${esc(cel.sapata || "")} · <code>${esc(cel.uid)}</code></dd><dt>Amostra</dt><dd>nenhuma associada</dd></dl>
+          <p><button class="btn prim peq" onclick="registarTag('${esc(cel.uid)}')">Registar amostra para esta tag</button></p>`;
+  } else {
+    h += `<p class="vazio-msg">Posição vazia.</p>`;
+  }
+  if (cel.motivos.length || cel.manutencao) {
+    h += '<ul class="motivos">' + cel.motivos.map((m) => {
+      const cls = /Prazo em/.test(m) ? "aviso" : /Sensor/.test(m) ? "manut" : "";
+      return `<li class="${cls}">${esc(m)}</li>`;
+    }).join("") + "</ul>";
+  }
+  if (a) h += `<p><button class="btn peq" onclick="verRastreio('${esc(a.numero)}')">Ver rastreio da amostra</button></p>`;
+  h += "</div>";
+  $("#detalhe").innerHTML = h;
+  if (COM_SIMULADOR) desenharSimulador(cel);
+}
+
+function desenharSimulador(cel) {
+  const desl = !ESTADO.rack.ligado;
+  const dis = desl ? "disabled" : "";
+  let h = "";
+  if (desl) h += `<p class="nota">O rack está desligado: ligue-o para simular leituras.</p>`;
+  const ocupada = cel.uid || cel.presenca;
+  if (!ocupada) {
+    const fora = TAGS.filter((t) => !t.rack_id && t.estado !== "no_rack");
+    const ops = fora.map((t) => `<option value="${t.uid}">${esc(t.etiqueta)} · ${t.numero ? esc(t.numero + " · " + t.tipo) : "(sem amostra)"}</option>`).join("");
+    h += `<div class="linha"><select id="simTubo">${ops}</select><button class="btn prim" ${dis} onclick="sim('colocar',{uid:$('#simTubo').value})">Colocar tubo</button></div>
+          <div class="linha"><button class="btn lar" ${dis} onclick="sim('tag_danificada')">Colocar tubo com tag danificada</button></div>`;
+  } else {
+    const outras = ESTADO.celulas.filter((c) => c.uid && c.slot !== cel.slot)
+      .map((c) => `<option>${c.slot}</option>`).join("");
+    h += `<div class="linha"><button class="btn" ${dis} onclick="sim('retirar')">Retirar tubo</button>`;
+    if (cel.manutencao) h += `<button class="btn roxo" ${dis} onclick="sim('limpar_sensor')">Limpar sensor</button>`;
+    else if (cel.uid) h += `<button class="btn roxo" ${dis} onclick="sim('sensor_sujo')">Simular sensor sujo</button>`;
+    h += `</div>`;
+    if (cel.uid && outras) h += `<div class="linha"><select id="simTroca">${outras}</select><button class="btn" ${dis} onclick="sim('trocar',{slot2:$('#simTroca').value})">Trocar com</button></div>`;
+  }
+  $("#simAcoes").innerHTML = h;
+}
+
+async function sim(acao, extra = {}) {
+  try {
+    const r = await post("/api/simulador/" + acao, { rack_id: RACK, slot: SEL, ...extra });
+    $("#ultimaMsg").textContent = r.mensagens.map((m) => JSON.stringify(m)).join("\n");
+    await carregarTags();
+    await atualizar();
+  } catch (e) { falha(e); }
+}
+
+async function energia(ligado, imediato = false) {
+  try { await post("/api/simulador/energia", { rack_id: RACK, ligado, imediato }); await atualizar(); }
+  catch (e) { falha(e); }
+}
+if (COM_SIMULADOR) {
+  $("#btnReiniciar").onclick = async () => {
+    if (!(await confirmar("Repor o estado inicial da demonstração? Apaga o histórico e os alertas."))) return;
+    try { await post("/api/reiniciar-demo"); SEL = null; ALERTAS_VISTOS = null; $("#detalhe").innerHTML = ""; $("#simAcoes").innerHTML = ""; $("#ultimaMsg").textContent = "—"; await carregarTags(); await atualizar(); } catch (e) { falha(e); }
+  };
+  $("#btnLigar").onclick = () => energia(true);
+  $("#btnDesligar").onclick = () => energia(false);
+  $("#btnDesligarJa").onclick = () => energia(false, true);
+}
+
+$("#selRack").onchange = (e) => { RACK = e.target.value; SEL = null; $("#detalhe").innerHTML = ""; $("#simAcoes") && ($("#simAcoes").innerHTML = ""); atualizar(); };
+
+// ------------------------------------------------------------------ procurar amostra (KPI: tempo para localizar)
+let REALCE = null, tProc;
+$("#procura").oninput = () => {
+  clearTimeout(tProc);
+  tProc = setTimeout(async () => {
+    const q = $("#procura").value.trim();
+    const box = $("#resultados");
+    if (!q) { box.hidden = true; return; }
+    const res = await api("/api/procurar?q=" + encodeURIComponent(q));
+    box.hidden = false;
+    box.innerHTML = res.length ? res.map((a) => {
+      const onde = a.slot_atual ? `<b>${esc(a.rack_atual)} · ${esc(a.slot_atual)}</b>` : "<i>fora do rack</i>";
+      return `<div data-r="${esc(a.rack_atual || "")}" data-s="${esc(a.slot_atual || "")}">${esc(a.numero)} · ${esc(a.tipo)} · ${esc(a.descricao || "")} → ${onde}</div>`;
+    }).join("") : "<div>Nenhuma amostra encontrada</div>";
+    box.querySelectorAll("div[data-s]").forEach((d) => (d.onclick = () => irPara(d.dataset.r, d.dataset.s)));
+  }, 150);
+};
+function irPara(r, s) {
+  $("#resultados").hidden = true;
+  if (!s) return toast("Fora do rack", "Esta amostra não está em nenhum rack.", "aviso");
+  RACK = r; $("#selRack").value = r; SEL = s; REALCE = s;
+  setTimeout(() => (REALCE = null), 4000);
+  mostrar("rack"); atualizar();
+}
+
+// ------------------------------------------------------------------ amostras
+async function carregarTags() { TAGS = await api("/api/tags"); }
+
+async function preencherSelects(uidSel) {
+  await carregarTags();
+  const tipos = await api("/api/tipos");
+  $("#listaTipos").innerHTML = tipos.tipos.map((t) => `<option value="${esc(t)}">`).join("");
+  $("#selTag").innerHTML = '<option value="">— sem tag —</option>' + TAGS
+    .filter((t) => !t.numero || t.uid === uidSel)
+    .map((t) => `<option value="${t.uid}">${esc(t.etiqueta)} · ${t.uid}${t.rack_id ? " (no rack " + esc(t.rack_id + "·" + t.slot) + ")" : ""}</option>`).join("");
+  $("#selRackPrev").innerHTML = '<option value="">—</option>' + ESTADO.racks.map((r) => `<option>${esc(r.rack_id)}</option>`).join("");
+  $("#selSlotPrev").innerHTML = '<option value="">—</option>' +
+    ESTADO.colunas.flatMap((c) => ESTADO.filas.map((f) => `<option>${c}${f}</option>`)).join("");
+}
+
+function badgePrazo(p) {
+  const dias = Math.round((new Date(p) - new Date(new Date().toDateString())) / 864e5);
+  const cls = dias < 0 ? "vermelho" : dias <= 3 ? "amarelo" : "verde";
+  return `<span class="etq ${cls}">${esc(p)} · ${dias < 0 ? "expirou" : dias + " d"}</span>`;
+}
+const ESTADOS = { no_rack: ["verde", "no rack"], fora: ["cinza", "fora do rack"], descartada: ["cinza", "descartada"] };
+
+let AMOSTRAS = [];
+async function carregarAmostras() {
+  await preencherSelects();
+  AMOSTRAS = await api("/api/amostras");
+  $("#tabAm").innerHTML = `<tr><th>Número</th><th>Tipo</th><th>Descrição</th><th>Sapata</th><th>Posição atual</th>
+      <th>Prevista</th><th>Prazo</th><th>Responsável</th><th>Estado</th><th></th></tr>` +
+    AMOSTRAS.map((a) => {
+      const [c, t] = ESTADOS[a.estado];
+      const errada = a.slot_atual && a.slot_previsto && (a.rack_atual + a.slot_atual) !== (a.rack_previsto + a.slot_previsto);
+      return `<tr class="${a.estado === "descartada" ? "desc" : ""}">
+        <td><b>${esc(a.numero)}</b></td><td>${esc(a.tipo)}</td><td>${esc(a.descricao)}</td><td>${esc(a.sapata || "—")}</td>
+        <td>${a.slot_atual ? `<a href="#" onclick="irPara('${esc(a.rack_atual)}','${esc(a.slot_atual)}');return false">${esc(a.rack_atual + " · " + a.slot_atual)}</a>` : "—"}
+            ${errada ? '<span class="etq vermelho">errada</span>' : ""}</td>
+        <td>${a.slot_previsto ? esc(a.rack_previsto + " · " + a.slot_previsto) : "—"}</td>
+        <td>${a.estado === "descartada" ? esc(a.prazo) : badgePrazo(a.prazo)}</td><td>${esc(a.responsavel)}</td>
+        <td><span class="etq ${c}">${t}</span></td>
+        <td style="white-space:nowrap">${a.estado !== "descartada" ? `<button class="btn peq" onclick="editarAmostra(${a.id})">Editar</button>
+            <button class="btn peq perigo" onclick="descartar(${a.id})">Descartar</button>` : ""}
+            <button class="btn peq" onclick="verRastreio('${esc(a.numero)}')">Rastreio</button></td></tr>`;
+    }).join("");
+}
+
+function limparForm() {
+  $("#formAm").reset(); $("#formAm").id.value = ""; $("#formAm").numero.disabled = false;
+  $("#formAmTit").textContent = "Registar amostra";
+}
+async function editarAmostra(id) {
+  const a = AMOSTRAS.find((x) => x.id === id);
+  await preencherSelects(a.uid);
+  const f = $("#formAm");
+  for (const k of ["id", "numero", "tipo", "descricao", "prazo", "responsavel", "uid", "rack_previsto", "slot_previsto"]) f[k].value = a[k] || "";
+  f.numero.disabled = true;
+  $("#formAmTit").textContent = "Editar amostra " + a.numero;
+  window.scrollTo(0, 0);
+}
+async function guardarAmostra(ev) {
+  ev.preventDefault();
+  const f = $("#formAm");
+  const d = Object.fromEntries(new FormData(f));
+  try {
+    if (d.id) await api("/api/amostras/" + d.id, { method: "PUT", body: d });
+    else await post("/api/amostras", d);
+    toast("Guardado", `Amostra ${d.numero || ""} guardada.`, "aviso");
+    limparForm(); carregarAmostras(); atualizar();
+  } catch (e) { falha(e); }
+  return false;
+}
+async function descartar(id) {
+  const a = AMOSTRAS.find((x) => x.id === id);
+  if (!(await confirmar(`Descartar a amostra ${a.numero}? A tag ${a.sapata || ""} fica livre para outra amostra.`))) return;
+  try { await post(`/api/amostras/${id}/descartar`); carregarAmostras(); atualizar(); } catch (e) { falha(e); }
+}
+async function registarTag(uid) {
+  mostrar("amostras");
+  await preencherSelects(uid);
+  limparForm();
+  $("#formAm").uid.value = uid;
+  $("#formAm").numero.focus();
+}
+
+// ------------------------------------------------------------------ regras
+async function carregarRegras() {
+  const r = await api("/api/regras");
+  const tipos = await api("/api/tipos");
+  $("#listaTipos").innerHTML = tipos.tipos.map((t) => `<option value="${esc(t)}">`).join("");
+  $("#selAmbito").innerHTML = Object.entries(r.ambitos).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  $("#tabRegras").innerHTML = "<tr><th>#</th><th>Regra</th><th>Ativa</th><th></th></tr>" + r.regras.map((g) =>
+    `<tr><td>${g.id}</td><td>${esc(g.texto)}</td>
+      <td><input type="checkbox" class="interruptor" ${g.ativa ? "checked" : ""} onchange="ativarRegra(${g.id}, this.checked)"></td>
+      <td><button class="btn peq perigo" onclick="apagarRegra(${g.id})">Apagar</button></td></tr>`).join("");
+  for (const [k, v] of Object.entries(r.parametros)) if ($("#formPar")[k]) $("#formPar")[k].value = v;
+}
+async function criarRegra(ev) {
+  ev.preventDefault();
+  try { await post("/api/regras", Object.fromEntries(new FormData(ev.target))); ev.target.reset(); carregarRegras(); atualizar(); }
+  catch (e) { falha(e); }
+  return false;
+}
+async function ativarRegra(id, ativa) { try { await post(`/api/regras/${id}/ativa`, { ativa }); atualizar(); } catch (e) { falha(e); } }
+async function apagarRegra(id) {
+  if (!(await confirmar("Apagar a regra #" + id + "?"))) return;
+  try { await api("/api/regras/" + id, { method: "DELETE" }); carregarRegras(); atualizar(); } catch (e) { falha(e); }
+}
+async function guardarPar(ev) {
+  ev.preventDefault();
+  try { await post("/api/parametros", Object.fromEntries(new FormData(ev.target))); toast("Guardado", "Parâmetros atualizados.", "aviso"); atualizar(); }
+  catch (e) { falha(e); }
+  return false;
+}
+$("#selAmbito").onchange = (e) => {
+  const lbl = $("#lblB");
+  lbl.firstChild.textContent = e.target.value === "so_rack_marcado" ? "Marcação do rack" : "Tipo";
+};
+
+// ------------------------------------------------------------------ alertas
+const SEV = { critico: ["vermelho", "Crítico"], aviso: ["amarelo", "Aviso"], manutencao: ["roxo", "Manutenção"] };
+async function carregarAlertas() {
+  const todos = await api("/api/alertas");
+  const item = (a, ativo) => `<div class="alerta-item ${a.severidade} ${a.reconhecido_em ? "rec" : ""}">
+      <div class="txt"><span class="etq ${SEV[a.severidade][0]}">${SEV[a.severidade][1]}</span> ${esc(a.mensagem)}<br>
+      <small>Início ${fmtHora(a.criado_em)}${a.resolvido_em ? " · resolvido " + fmtHora(a.resolvido_em) : ""}
+      ${a.reconhecido_em ? " · reconhecido por " + esc(a.reconhecido_por) + " " + fmtHora(a.reconhecido_em) : ""}</small></div>
+      ${ativo && !a.reconhecido_em ? `<button class="btn peq" onclick="reconhecer(${a.id})">Reconhecer</button>` : ""}
+      ${a.slot ? `<button class="btn peq" onclick="irPara('${esc(a.rack_id)}','${esc(a.slot)}')">Ver</button>` : ""}</div>`;
+  const ativos = todos.filter((a) => !a.resolvido_em);
+  const ordem = { critico: 0, manutencao: 1, aviso: 2 };
+  ativos.sort((x, y) => ordem[x.severidade] - ordem[y.severidade]);
+  $("#listaAtivos").innerHTML = ativos.map((a) => item(a, true)).join("") || '<p class="vazio-msg">Sem alertas ativos.</p>';
+  $("#listaResolvidos").innerHTML = todos.filter((a) => a.resolvido_em).slice(0, 60).map((a) => item(a, false)).join("") || '<p class="vazio-msg">Ainda nenhum.</p>';
+}
+async function reconhecer(id) { try { await post(`/api/alertas/${id}/reconhecer`); carregarAlertas(); atualizar(); } catch (e) { falha(e); } }
+
+// ------------------------------------------------------------------ histórico
+function filtrosHist() {
+  const p = new URLSearchParams();
+  if ($("#fRack").value) p.set("rack_id", $("#fRack").value);
+  if ($("#fSlot").value) p.set("slot", $("#fSlot").value);
+  if ($("#fEvento").value) p.set("evento", $("#fEvento").value);
+  if ($("#fAmostra").value) p.set("amostra", $("#fAmostra").value);
+  return p.toString();
+}
+const COR_EV = { entrada: "verde", saida: "cinza", tag_ilegivel: "laranja", sensor_incoerente: "roxo" };
+async function carregarHist() {
+  if ($("#fRack").options.length === 1 && ESTADO) {
+    $("#fRack").innerHTML += ESTADO.racks.map((r) => `<option>${esc(r.rack_id)}</option>`).join("");
+    $("#fSlot").innerHTML += ESTADO.colunas.flatMap((c) => ESTADO.filas.map((f) => `<option>${c}${f}</option>`)).join("");
+  }
+  const h = await api("/api/historico?" + filtrosHist());
+  $("#tabHist").innerHTML = "<tr><th>Data e hora</th><th>Rack</th><th>Posição</th><th>Evento</th><th>Amostra</th><th>UID</th><th>Origem</th><th>Utilizador</th><th>Detalhe</th></tr>" +
+    h.map((e) => `<tr><td>${fmtHora(e.timestamp)}</td><td>${esc(e.rack_id || "")}</td><td>${esc(e.slot || "")}</td>
+      <td><span class="etq ${COR_EV[e.evento] || "cinza"}">${esc(e.evento)}</span></td><td>${esc(e.amostra || "")}</td>
+      <td><code>${esc(e.uid || "")}</code></td><td>${esc(e.origem)}</td><td>${esc(e.utilizador || "")}</td><td>${esc(e.detalhe || "")}</td></tr>`).join("");
+}
+function exportarCSV() {
+  const csv = "\ufeff" + historicoCSV(Object.fromEntries(new URLSearchParams(filtrosHist())));
+  const d = $("#dlg");
+  $("#dlgTxt").textContent = "Histórico em CSV (separador ;). Copie e cole no Excel ou num ficheiro .csv.";
+  $("#dlgExtra").innerHTML = '<textarea id="csvTxt" readonly></textarea>';
+  $("#csvTxt").value = csv.slice(1);
+  $("#dlgSim").textContent = "Copiar"; $("#dlgNao").textContent = "Fechar";
+  d.showModal();
+  $("#dlgSim").onclick = async () => {
+    try { await navigator.clipboard.writeText(csv.slice(1)); $("#dlgSim").textContent = "Copiado ✓"; }
+    catch (e) { $("#csvTxt").select(); $("#dlgSim").textContent = "Selecionado: Ctrl+C"; }
+  };
+  $("#dlgNao").onclick = () => d.close();
+}
+function verRastreio(numero) {
+  mostrar("historico");
+  $("#fAmostra").value = numero; $("#fRack").value = ""; $("#fSlot").value = ""; $("#fEvento").value = "";
+  carregarHist();
+}
+
+// ------------------------------------------------------------------ consola: enviar JSON como se fosse o ESP32
+$("#btnEnviarJson").onclick = async () => {
+  let m;
+  try { m = JSON.parse($("#jsonIn").value); } catch (e) { return toast("JSON inválido", e.message, "erro"); }
+  const r = await api("/api/eventos", { method: "POST", body: m });
+  if (r.erros.length) toast("Mensagem recusada", r.erros.map((x) => x.erro).join(" | "), "erro");
+  else { $("#ultimaMsg").textContent = JSON.stringify(m); toast("Mensagem aceite", `${r.aceites.length} evento(s) processado(s).`, "aviso"); }
+  await carregarTags(); await atualizar();
+};
+
+// ------------------------------------------------------------------ arranque
+(async () => {
+  carregar();
+  setInterval(() => { batimento(); guardar(); }, 30000);
+  await carregarTags();
+  await atualizar();
+  setInterval(atualizar, 1500);
+  setInterval(carregarTags, 5000);
+})();
+
+// funções usadas em onclick no HTML
+Object.assign(window, { mostrar, sim, irPara, registarTag, verRastreio, editarAmostra, descartar, guardarAmostra, limparForm,
+  criarRegra, ativarRegra, apagarRegra, guardarPar, reconhecer, carregarHist, exportarCSV, $ });
+}
+</script>
+</body>
+</html>
